@@ -16,7 +16,7 @@ function transform(step,text){
  case 'clean':return lines.map(s=>s.replace(/[ \t]+/g,' ')).join('\n')
  case 'unique':return [...new Set(lines)].join('\n')
  case 'find':if(!step.param.trim())throw Error('Enter a filter word.');return lines.filter(l=>l.toLowerCase().includes(step.param.trim().toLowerCase())).join('\n')
- case 'tasks':return lines.filter(l=>/^(todo|action|task)\s*:/i.test(l)).map(l=>l.replace(/^[^:]+:\s*/,'')).join('\n')
+ case 'tasks':return lines.map(l=>l.match(/^(?:(?:todo|action|task)\s*:|[-*+]\s+\[ \])\s*(.+)$/i)?.[1]).filter(Boolean).join('\n')
  case 'brief':return text.split(/(?<=[.!?])\s+|\n+/).filter(Boolean).slice(0,3).join('\n')
  case 'list':return lines.map(l=>'- [ ] '+l).join('\n')
  default:throw Error('Unknown step')

@@ -11,3 +11,5 @@ assert.equal(transform({type:'brief'},'a. b. c. d.'),'a.\nb.\nc.')
 assert.throws(()=>validate({input:'x',steps:[{type:'unknown'}]}))
 assert.throws(()=>transform({type:'find',param:''},'test'))
 console.log(result)
+
+assert.equal(transform({type:'tasks'},'- [ ] Fix labels\n- [x] Done\nTODO: ship\n* [ ] Check report'),'Fix labels\nship\nCheck report')
