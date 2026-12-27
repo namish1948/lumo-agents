@@ -1,0 +1,13 @@
+const fs=require('node:fs'),assert=require('node:assert/strict')
+const html=fs.readFileSync('index.html','utf8'),src=html.split('<script>')[1].split('</script>')[0]
+new Function(src)
+for(const [,id] of src.matchAll(/\$\('([^']+)'\)/g))assert(html.includes('id="'+id+'"'),id)
+const {transform,validate,example}=new Function(src.split('// UI')[0]+';return {transform,validate,example}')()
+validate(example)
+const result=example.steps.reduce((t,s)=>transform(s,t),example.input)
+assert.equal(result,'- [ ] Priya to review the homepage by Tuesday\n- [ ] Arun to check mobile layout\n- [ ] Share the release notes on Friday')
+assert.equal(transform({type:'find',param:'FRIDAY'},result),'- [ ] Share the release notes on Friday')
+assert.equal(transform({type:'brief'},'a. b. c. d.'),'a.\nb.\nc.')
+assert.throws(()=>validate({input:'x',steps:[{type:'unknown'}]}))
+assert.throws(()=>transform({type:'find',param:''},'test'))
+console.log(result)
