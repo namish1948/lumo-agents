@@ -12,7 +12,7 @@ Install Python 3.10+ and Ollama, download a locally runnable model and start Oll
 
 Select Local AI to append a step. Choose an installed model and edit its instruction. For example, use one model to extract claims from supplied research notes and another to flag missing evidence. Model steps send the previous output and instruction to Ollama on port 11434. Check the model runs locally before handling sensitive data. No web retrieval, shell execution, paid provider integration or background service. Check model answers independently.
 
-Model inputs are limited to 24,000 characters per step and outputs to 1,024 generated tokens. Counts use available Ollama counters for completed requests. Local API fees exclude hardware, downloads and electricity. Cancelling a browser request may not immediately stop model computation.
+Model inputs are limited to 24,000 characters per step (also checked by the local companion) and outputs to 1,024 generated tokens. Counts use available Ollama counters for completed requests. Local API fees exclude hardware, downloads and electricity. Cancelling a browser request may not immediately stop model computation.
 
 ## Contributing
 Run node test.cjs and python -m unittest -v. Tests cover text transformations, workflow validation and a simulated Ollama connection. Report bugs with fictional source text, step order, expected result, browser and OS. Include a regression test for changes.
