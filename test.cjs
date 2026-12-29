@@ -13,3 +13,27 @@ assert.throws(()=>transform({type:'find',param:''},'test'))
 console.log(result)
 
 assert.equal(transform({type:'tasks'},'- [ ] Fix labels\n- [x] Done\nTODO: ship\n* [ ] Check report'),'Fix labels\nship\nCheck report')
+
+// Run the actual demo handlers with an in-memory UI.
+async function checkEdits(){
+ const element=()=>({children:[],classList:{add(){},remove(){}},
+   append(...items){this.children.push(...items)},replaceChildren(){this.children=[]}})
+ const ui={},document={createElement:element,querySelectorAll:()=>[],
+   getElementById:id=>ui[id]??=element()}
+ const app=new Function('document','location','setTimeout',src+
+   '\nreturn {run,move,read:()=>result}')(document,{},fn=>fn())
+ await app.run()
+ assert.equal(app.read(),result)
+ assert.equal(ui.download.disabled,false)
+ ui.input.value+='\\nTODO: Check docs'
+ ui.input.oninput?.()
+ assert.equal(ui.download.disabled,true)
+ assert.equal(app.read(),'')
+ assert.equal(ui.log.children.length,0)
+ await app.run()
+ assert.match(app.read(),/Check docs/)
+ app.move(0,1)
+ assert.equal(ui.download.disabled,true)
+ assert.equal(ui.status.textContent,'Edited')
+}
+checkEdits().catch(error=>{console.error(error);process.exitCode=1})

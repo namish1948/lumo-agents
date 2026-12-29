@@ -5,7 +5,7 @@ Open index.html in Edge or Chrome and select Run workflow. The fictional meeting
 ## Build a sequence
 Replace the input and add, remove or reorder cards. Use the arrows on mobile. Each step consumes the previous result. Empty results stop the run. Action items accepts lines prefixed by TODO:, Action: or Task:. Key sentences returns the first three sentences. Up to 25 steps are supported.
 
-Save workflow downloads JSON including private text, prompts and model names. Review files before sharing or running. Import restores the sequence, excluding any schedule. Save result downloads the last successful output. Closing the tab loses unsaved work. A scheduled run happens once in this tab at the selected local time. Closing or refreshing cancels it. Sleeping devices and browser throttling may delay it.
+Save workflow downloads JSON including private text, prompts and model names. Review files before sharing or running. Import restores the sequence, excluding any schedule. Save result downloads the current output. Save it before editing. Changes to source text, steps or model settings clear the previous result and step history until you run again. Closing the tab loses unsaved work. A scheduled run happens once in this tab at the selected local time. Closing or refreshing cancels it. Sleeping devices and browser throttling may delay it.
 
 ## Optional local AI
 Install Python 3.10+ and Ollama, download a locally runnable model and start Ollama. On Windows extract the ZIP and double-click Start-Agents.cmd. On other platforms run python3 agents.py. Open http://127.0.0.1:18764/ if the browser does not open. Keep the console open, then press Ctrl+C to stop it.

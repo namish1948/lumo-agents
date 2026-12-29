@@ -31,6 +31,16 @@ const example={input:'Launch planning • Monday\nAction: Priya to review the ho
 const $=id=>document.getElementById(id),node=(tag,s)=>{const n=document.createElement(tag);n.textContent=s;return n}
 let steps=[],models=[],moving,busy=false,schedule=0,abort,result=''
 const locked=()=>busy||!!schedule
+function edited(){
+ if(locked()||$('status').textContent==='Ready'||$('status').textContent==='Edited')return
+ result=''
+ $('download').disabled=true
+ $('log').replaceChildren()
+ $('status').textContent='Edited'
+ $('metrics').textContent='Run again to update results.'
+ $('output').textContent='The source or workflow changed. Run it again before saving the result.'
+}
+$('input').oninput=edited
 function locks(){
  for(const e of document.querySelectorAll('button,textarea,select,input'))if(!['download','run','schedule','save'].includes(e.id))e.disabled=locked()
  $('schedule').disabled=busy;$('run').disabled=!!schedule
@@ -39,7 +49,7 @@ function locks(){
 }
 function move(from,to){
  if(locked()||to<0||to>=steps.length)return
- steps.splice(to,0,steps.splice(from,1)[0]);draw()
+ steps.splice(to,0,steps.splice(from,1)[0]);edited();draw()
 }
 function draw(){
  $('steps').replaceChildren();$('count').textContent=steps.length+' steps'
@@ -47,16 +57,16 @@ function draw(){
  const d=node('div','');d.className='step';d.draggable=true
  const row=node('div','');row.className='row'
  const num=node('span',String(i+1).padStart(2,'0'));num.className='num';row.append(num,node('b',types[s.type]))
- for(const [symbol,title,fn] of [['↑','Move up',()=>move(i,i-1)],['↓','Move down',()=>move(i,i+1)],['×','Delete step',()=>{steps.splice(i,1);draw()}]]){
+ for(const [symbol,title,fn] of [['↑','Move up',()=>move(i,i-1)],['↓','Move down',()=>move(i,i+1)],['×','Delete step',()=>{steps.splice(i,1);edited();draw()}]]){
  const b=node('button',symbol);b.title=title;b.onclick=fn;if(symbol==='↑')b.className='push';row.append(b)}
  d.append(row)
  if(s.type==='ai'){
  const select=node('select','');select.setAttribute('aria-label','Local model');select.add(new Option('Select a local model',''))
  for(const m of new Set([...models,s.model].filter(Boolean)))select.add(new Option(m,m))
- select.value=s.model;select.onchange=()=>s.model=select.value;d.append(select)
+ select.value=s.model;select.onchange=()=>{s.model=select.value;edited()};d.append(select)
  }
  if(['find','ai'].includes(s.type)){
- const p=node(s.type==='ai'?'textarea':'input','');p.placeholder=s.type==='ai'?'Instructions for this model':'Word or phrase';p.value=s.param;p.oninput=()=>s.param=p.value;d.append(p)
+ const p=node(s.type==='ai'?'textarea':'input','');p.placeholder=s.type==='ai'?'Instructions for this model':'Word or phrase';p.value=s.param;p.oninput=()=>{s.param=p.value;edited()};d.append(p)
  }else d.append(node('small',({clean:'Trim spaces and blank lines',unique:'Keep the first copy of each line',tasks:'Keep lines starting with Action:, Task: or TODO:',brief:'Keep the first three sentences',list:'Make each line a Markdown task'})[s.type]))
  d.ondragstart=e=>{if(locked())return e.preventDefault();moving=i;e.dataTransfer.setData('text/plain',String(i))}
  d.ondragover=e=>{e.preventDefault();d.classList.add('over')};d.ondragleave=()=>d.classList.remove('over')
@@ -64,9 +74,9 @@ function draw(){
  $('steps').append(d)
  });locks()
 }
-function reset(w){$('input').value=w.input;steps=JSON.parse(JSON.stringify(w.steps));$('log').replaceChildren();$('status').textContent='Ready';$('metrics').textContent='No runs yet';$('output').textContent='Run the workflow to preview results.';$('download').disabled=true;draw()}
+function reset(w){$('input').value=w.input;steps=JSON.parse(JSON.stringify(w.steps));$('log').replaceChildren();$('status').textContent='Ready';$('metrics').textContent='No runs yet';$('output').textContent='Run the workflow to preview results.';$('download').disabled=true;result='';draw()}
 for(const [type,name] of Object.entries(types)){
- const b=node('button','＋ '+name);b.onclick=()=>{if(steps.length>=25)return alert('Limit of 25 steps.');steps.push({type,model:models[0]||'',param:type==='ai'?'Summarise the supplied evidence. Separate facts from uncertainties.':''});draw()};$('tools').append(b)
+ const b=node('button','＋ '+name);b.onclick=()=>{if(steps.length>=25)return alert('Limit of 25 steps.');steps.push({type,model:models[0]||'',param:type==='ai'?'Summarise the supplied evidence. Separate facts from uncertainties.':''});edited();draw()};$('tools').append(b)
 }
 async function api(body,signal){
  if(location.hostname!=='127.0.0.1'||location.port!=='18764')throw Error('Open Start-Agents.cmd for local AI.')
