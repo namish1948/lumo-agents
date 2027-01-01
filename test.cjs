@@ -37,3 +37,77 @@ async function checkEdits(){
  assert.equal(ui.status.textContent,'Edited')
 }
 checkEdits().catch(error=>{console.error(error);process.exitCode=1})
+
+// Simulate Ollama being unavailable at startup, then becoming available.
+// No real model, account or network connection is used.
+async function checkRefresh(){
+ const element=()=>({children:[],value:'',classList:{add(){},remove(){}},
+  append(...items){this.children.push(...items)},replaceChildren(...items){this.children=items},
+  add(item){this.children.push(item)},setAttribute(){}})
+ const ui={},document={createElement:element,querySelectorAll:()=>[],
+  getElementById:id=>ui[id]??=element()}
+ const location={hostname:'127.0.0.1',port:'18764'}
+ const replies=[null];let requests=0
+ async function fetch(url,options){
+  assert.equal(url,'/api');assert.deepEqual(JSON.parse(options.body),{})
+  requests++
+  const response=await replies.shift()
+  return {ok:response!==null,json:async()=>response}
+ }
+ const app=new Function('document','location','setTimeout','fetch','Option',src+
+  '\nreturn {run,reset,read:()=>result}')(document,location,fn=>fn(),fetch,
+  function Option(text,value){this.text=text;this.value=value})
+ await new Promise(setImmediate)
+ assert.match(ui.modelStatus.textContent,/unavailable/i)
+ assert.equal(requests,1)
+ await app.run()
+ const saved=app.read(),source=ui.input.value,history=ui.log.children.length
+ assert.ok(saved)
+ assert.equal(ui.download.disabled,false)
+
+ let resolve
+ replies.push(new Promise(done=>{resolve=done}))
+ const refresh=ui.refreshModels.onclick()
+ assert.equal(ui.refreshModels.disabled,true)
+ await ui.refreshModels.onclick()
+ assert.equal(requests,2)
+ resolve({models:['fictional-a','fictional-a','fictional-b']});await refresh
+ assert.equal(ui.refreshModels.disabled,false)
+ assert.match(ui.modelStatus.textContent,/2 local models/)
+ assert.equal(ui.input.value,source)
+ assert.equal(app.read(),saved)
+ assert.equal(ui.download.disabled,false)
+ assert.equal(ui.log.children.length,history)
+
+ // Refresh the list without replacing the workflow or changing its selection.
+ app.reset({input:'Keep my draft',steps:[{type:'ai',model:'fictional-b',param:'Keep prompt'}]})
+ const menu=ui.steps.children[0].children[1]
+ assert.equal(menu.value,'fictional-b')
+ replies.push({models:['fictional-a','fictional-c']})
+ await ui.refreshModels.onclick()
+ assert.equal(menu.value,'fictional-b')
+ assert.match(menu.children.find(o=>o.value==='fictional-b').text,/not currently listed/i)
+ assert.ok(menu.children.some(o=>o.value==='fictional-c'))
+ assert.equal(ui.input.value,'Keep my draft')
+ assert.equal(ui.steps.children[0].children[2].value,'Keep prompt')
+
+ // An upstream failure or malformed model response leaves previous choices.
+ replies.push(null);await ui.refreshModels.onclick()
+ assert.match(ui.modelStatus.textContent,/could not refresh/i)
+ assert.ok(menu.children.some(o=>o.value==='fictional-c'))
+ replies.push({models:[{}]});await ui.refreshModels.onclick()
+ assert.match(ui.modelStatus.textContent,/could not refresh/i)
+ assert.equal(menu.value,'fictional-b')
+ replies.push({models:[]});await ui.refreshModels.onclick()
+ assert.match(ui.modelStatus.textContent,/no local models/i)
+ assert.equal(menu.value,'fictional-b')
+ assert.ok(!menu.children.some(o=>o.value==='fictional-c'))
+
+ // A static HTML copy never tries model discovery.
+ const staticUi={},staticDocument={...document,getElementById:id=>staticUi[id]??=element()}
+ new Function('document','location','setTimeout','fetch',src)(staticDocument,{},fn=>fn(),
+  ()=>{throw Error('Static demo must not contact a model server')})
+ assert.equal(staticUi.refreshModels.disabled,true)
+ console.log('Local model refresh regression checks passed')
+}
+checkRefresh().catch(error=>{console.error(error);process.exitCode=1})
