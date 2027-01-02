@@ -2,7 +2,7 @@
 <style>
 *{box-sizing:border-box}body{margin:0;background:#0e1015;color:#f6f6fc;font:14px/1.55 system-ui}nav,main{width:min(1460px,95%);margin:auto}nav,.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}header{border-bottom:1px solid #292e39}nav{padding:17px 0}nav b{font-size:21px;letter-spacing:-1px}svg{width:36px}.push{margin-left:auto}button,select,input,textarea{color:inherit;background:#242733;padding:10px 12px;border:1px solid #383e4d;border-radius:10px;max-width:100%;min-width:0;font:inherit;color-scheme:dark}button{cursor:pointer;font-weight:600}button:hover{border-color:#ab94ff}button:disabled{opacity:.45;cursor:default}.go{background:#c0ff8c;color:#192910;border:0;padding:12px 21px}h1,h2,p{margin:0}h1{font-size:clamp(26px,3vw,38px);letter-spacing:-1.4px}h2{font-size:16px}main{padding:28px 0}.muted,small{color:#a7afc1}small{font-size:12px}.tag{font-size:11px;color:#b99aff;letter-spacing:2px;font-weight:700}.grid{display:grid;grid-template-columns:1fr 1.3fr 1.12fr;gap:14px;margin-top:20px}section{background:#171a22;border:1px solid #2b303d;border-radius:18px;padding:19px;min-width:0}textarea{width:100%;resize:vertical;background:#101219;margin:10px 0;line-height:1.65}label{display:block;margin-top:14px;font-weight:600}select,input{width:100%;margin:6px 0}#canvas{background:radial-gradient(#303443 1px,transparent 1px) 0 0/16px 16px,#14161e}.step{position:relative;background:#212431;border:1px solid #41455c;margin:22px 0;padding:12px;border-radius:14px;cursor:grab}.step:after{content:'↓';position:absolute;bottom:-23px;left:49%;color:#b997ff}.step button{padding:4px 9px;background:#191c26}.step b{font-size:15px}.num{background:#393052;color:#cebbfe;border-radius:9px;padding:6px 9px}.step.active{border-color:#ccf99a}.step.over{outline:2px dashed #b997ff}#status{color:#c0ff8c}#output{white-space:pre-wrap;overflow-wrap:anywhere;max-height:440px;overflow:auto;background:#101219;border-radius:12px;padding:16px;min-height:172px;margin:12px 0}#log{max-height:210px;overflow:auto}details{padding:8px 0;border-bottom:1px solid #363946;overflow-wrap:anywhere}details p{white-space:pre-wrap;color:#c8cede}summary{cursor:pointer}hr{border:0;border-top:1px solid #343844;margin:18px 0}.badge{color:#c9b6fe;background:#30284a;border-radius:30px;padding:5px 10px;font-size:12px}footer{margin-top:18px}#tools{display:grid;grid-template-columns:1fr 1fr;gap:7px}#tools button{text-align:left;font-size:13px}button:focus-visible,textarea:focus,select:focus,input:focus{outline:2px solid #be9aff}@media(max-width:950px){.grid{grid-template-columns:1fr 1fr}.result{grid-column:1/-1}}@media(max-width:670px){.grid{display:block}section{margin-bottom:12px}nav b{font-size:18px}nav button{padding:8px;font-size:12px}nav .badge{display:none}.push{margin-left:0}main{padding:15px 0}}
 </style>
-<header><nav><svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="12" fill="#c0ff8c"/><path fill="#152619" d="M20 3Q21 19 37 20Q21 21 20 37Q19 21 3 20Q19 19 20 3"/></svg><b>Lumo Agents</b><span class="badge">Studio 0.1</span><button class="push" id="load">Import</button><input type=file hidden accept=".json" id="file"><button id="save">Save workflow</button></nav></header>
+<header><nav><svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="12" fill="#c0ff8c"/><path fill="#152619" d="M20 3Q21 19 37 20Q21 21 20 37Q19 21 3 20Q19 19 20 3"/></svg><b>Lumo Agents</b><span class="badge">Studio 0.1</span><button class="push" id="load">Import</button><input type=file hidden accept=".json" id="file"><button id="save">Save workflow</button><small id="importStatus" role="status"></small></nav></header>
 <main><div class="row"><div><span class="tag">WORKFLOW STUDIO</span><h1>Build a workflow</h1><p class="muted">Each step passes its result to the next.</p></div><button class="go push" id="run">▶ Run workflow</button></div>
 <div class="grid"><section><div class="row"><h2>Source text</h2><button id="demo" class="push">Reset demo</button></div><textarea rows="9" id="input" aria-label="Source text"></textarea><small>Use notes, research excerpts or a meeting transcript.</small><hr><h2>Add a step</h2><p class="muted" style="margin:6px 0 14px">Click to append to your workflow.</p><div id="tools"></div><hr><div class="row"><h2>Local models</h2><button id="refreshModels" disabled class="push">Refresh models</button></div><small id="modelStatus" role="status">Built-in steps work offline. Start the local companion to use Ollama models.</small></section>
 <section id="canvas"><div class="row"><h2>Sequence</h2><span class="push badge" id="count"></span></div><small>Drag a card or use ↑ and ↓ to reorder.</small><div id="steps"></div><p style="text-align:center" class="muted">Final result</p></section>
@@ -23,17 +23,21 @@ function transform(step,text){
  }
 }
 function validate(w){
- if(typeof w.input!=='string'||!Array.isArray(w.steps)||w.steps.length>25||w.steps.some(s=>!s||!Object.hasOwn(types,s.type)||typeof s.param!=='string'||typeof s.model!=='string'))throw Error('Choose a Lumo Agents workflow JSON.')
- return w
+ if(!w||typeof w!=='object'||Array.isArray(w)||typeof w.input!=='string'||!Array.isArray(w.steps)||w.steps.length>25||w.steps.some(s=>!s||!Object.hasOwn(types,s.type)||typeof s.param!=='string'||typeof s.model!=='string'))throw Error('Choose a Lumo Agents workflow JSON.')
+ // Store only fields supported by the workflow format.
+ return {input:w.input,steps:w.steps.map(({type,param,model})=>({type,param,model}))}
 }
 const example={input:'Launch planning • Monday\nAction: Priya to review the homepage by Tuesday\nBudget was approved.\nTODO: Arun to check mobile layout\nTODO: Arun to check mobile layout\nTask: Share the release notes on Friday',steps:['clean','unique','tasks','list'].map(type=>({type,param:'',model:''}))}
 // UI
 const $=id=>document.getElementById(id),node=(tag,s)=>{const n=document.createElement(tag);n.textContent=s;return n}
 let steps=[],models=[],modelMenus=[],moving,busy=false,schedule=0,abort,result='',modelLoading=false
+let draftVersion=0,importRequest=0
 const localCompanion=location.hostname==='127.0.0.1'&&location.port==='18764'
 const locked=()=>busy||!!schedule
 function edited(){
- if(locked()||$('status').textContent==='Ready'||$('status').textContent==='Edited')return
+ if(locked())return
+ draftVersion++
+ if($('status').textContent==='Ready'||$('status').textContent==='Edited')return
  result=''
  $('download').disabled=true
  $('log').replaceChildren()
@@ -84,7 +88,7 @@ function draw(){
  $('steps').append(d)
  });locks()
 }
-function reset(w){$('input').value=w.input;steps=JSON.parse(JSON.stringify(w.steps));$('log').replaceChildren();$('status').textContent='Ready';$('metrics').textContent='No runs yet';$('output').textContent='Run the workflow to preview results.';$('download').disabled=true;result='';draw()}
+function reset(w){draftVersion++;$('input').value=w.input;steps=JSON.parse(JSON.stringify(w.steps));$('log').replaceChildren();$('status').textContent='Ready';$('metrics').textContent='No runs yet';$('output').textContent='Run the workflow to preview results.';$('download').disabled=true;result='';draw()}
 for(const [type,name] of Object.entries(types)){
  const b=node('button','＋ '+name);b.onclick=()=>{if(steps.length>=25)return alert('Limit of 25 steps.');steps.push({type,model:models[0]||'',param:type==='ai'?'Summarise the supplied evidence. Separate facts from uncertainties.':''});edited();draw()};$('tools').append(b)
 }
@@ -97,7 +101,7 @@ async function api(body,signal){
 async function run(){
  if(busy){abort.abort();return}
  if(!steps.length||!$('input').value.trim())return alert('Add source text and a step.')
- busy=true;abort=new AbortController();locks()
+ draftVersion++;busy=true;abort=new AbortController();locks()
  let text=$('input').value,tokens=0,start=performance.now(),number=0
  $('log').replaceChildren();$('download').disabled=true;$('output').textContent=''
  try{
@@ -125,12 +129,37 @@ function save(name,text){const a=node('a','');a.download=name;a.href=URL.createO
 $('save').onclick=()=>save('lumo-workflow.json',JSON.stringify({input:$('input').value,steps},null,2))
 $('download').onclick=()=>save('lumo-result.txt',result)
 $('load').onclick=()=>$('file').click()
-$('file').onchange=async e=>{const f=e.target.files[0];if(!f)return;e.target.value=''
- try{const w=validate(JSON.parse(await f.text()));if(!locked()&&confirm('Replace this workflow? Review imported instructions before running.'))reset(w)}catch{alert('Invalid workflow file.')}}
+$('file').onchange=async e=>{
+ const f=e.target.files[0];if(!f)return;e.target.value=''
+ const request=++importRequest,version=draftVersion
+ // Never let a superseded file read or an edit that happened during it
+ // replace the current draft or a newer run.
+ function current(){
+  if(request!==importRequest)return false
+  if(version!==draftVersion||locked()){
+   $('importStatus').textContent='Workflow changed or is running. Select the file again to import.'
+   return false
+  }
+  return true
+ }
+ if(!current())return
+ $('importStatus').textContent='Reading workflow…'
+ try{
+  const raw=await f.text()
+  if(!current())return
+  const w=validate(JSON.parse(raw))
+  if(confirm('Replace this workflow? Review imported instructions before running.')){
+   reset(w);$('importStatus').textContent='Workflow imported.'
+  }else $('importStatus').textContent='Import cancelled.'
+ }catch{
+  if(current())$('importStatus').textContent='Invalid workflow file.'
+ }
+}
 $('schedule').onclick=()=>{
  if(schedule){clearInterval(schedule);schedule=0;$('timer').textContent='Cancelled';locks();return}
  const when=new Date($('when').value).getTime()
  if(!(when>Date.now())||!steps.length||!$('input').value.trim())return alert('Choose a future time and a valid workflow.')
+ draftVersion++
  $('timer').textContent='Scheduled locally. Keep this tab open and device awake.'
  schedule=setInterval(()=>{if(Date.now()>=when){clearInterval(schedule);schedule=0;$('timer').textContent='Schedule finished';run()}},1000);locks()
 }

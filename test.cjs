@@ -111,3 +111,89 @@ async function checkRefresh(){
  console.log('Local model refresh regression checks passed')
 }
 checkRefresh().catch(error=>{console.error(error);process.exitCode=1})
+
+// A file read must never supersede a newer selection or discard a draft
+// changed while the file is being read.
+async function checkImportLifecycle(){
+ const element=()=>({children:[],value:'',classList:{add(){},remove(){}},
+  append(...items){this.children.push(...items)},replaceChildren(...items){this.children=items}})
+ const ui={},document={createElement:element,querySelectorAll:()=>[],
+  getElementById:id=>ui[id]??=element()}
+ let confirmations=0,alerts=0,accept=true
+ const app=new Function('document','location','setTimeout','confirm','alert','setInterval','clearInterval',src+
+  '\nreturn {run,read:()=>result,workflow:()=>({input:$(\'input\').value,steps}),reset}')(document,{},fn=>fn(),()=>{confirmations++;return accept},()=>{alerts++},()=>1,()=>{})
+ const workflow=input=>({input,steps:[{type:'clean',param:'',model:''}]})
+ const pick=read=>ui.file.onchange({target:{files:[{text:read}],value:'selected'}})
+ let resolveOld
+ const old=pick(()=>new Promise(done=>{resolveOld=done}))
+ await pick(async()=>JSON.stringify(workflow('newest import')))
+ resolveOld(JSON.stringify(workflow('older import')));await old
+ assert.equal(ui.input.value,'newest import','older read replaced the newest import')
+ assert.equal(confirmations,1,'superseded read displayed another confirmation')
+
+ // Changes made while the read is pending take precedence.
+ let resolveEdit
+ const pending=pick(()=>new Promise(done=>{resolveEdit=done}))
+ ui.input.value='my edited draft';ui.input.oninput()
+ resolveEdit(JSON.stringify(workflow('stale import')));await pending
+ assert.equal(ui.input.value,'my edited draft')
+ assert.equal(confirmations,1)
+ assert.match(ui.importStatus.textContent,/select.*again/i)
+
+ // Even a completed run during a pending read must preserve its result.
+ let resolveRun
+ const duringRun=pick(()=>new Promise(done=>{resolveRun=done}))
+ await app.run()
+ const output=app.read(),history=ui.log.children.length
+ resolveRun(JSON.stringify(workflow('outdated after run')));await duringRun
+ assert.equal(app.read(),output)
+ assert.equal(ui.download.disabled,false)
+ assert.equal(ui.log.children.length,history)
+ assert.equal(confirmations,1)
+
+ // Reset and scheduling (even if later cancelled) also invalidate a read.
+ let resolveReset
+ const duringReset=pick(()=>new Promise(done=>{resolveReset=done}))
+ app.reset(workflow('reset draft'))
+ resolveReset(JSON.stringify(workflow('stale after reset')));await duringReset
+ assert.equal(ui.input.value,'reset draft')
+ assert.equal(confirmations,1)
+
+ let resolveSchedule
+ const duringSchedule=pick(()=>new Promise(done=>{resolveSchedule=done}))
+ document.getElementById('when').value=new Date(Date.now()+60000).toISOString()
+ ui.schedule.onclick();ui.schedule.onclick()
+ resolveSchedule(JSON.stringify(workflow('stale after schedule')));await duringSchedule
+ assert.equal(ui.input.value,'reset draft')
+ assert.equal(confirmations,1)
+
+ // Superseded invalid content is ignored, but current invalid content
+ // provides feedback and does not affect the draft.
+ let rejectOld
+ const staleError=pick(()=>new Promise((_,reject)=>{rejectOld=reject}))
+ await pick(async()=>JSON.stringify(workflow('latest valid')))
+ rejectOld(Error('read failed'));await staleError
+ assert.equal(ui.input.value,'latest valid')
+ assert.match(ui.importStatus.textContent,/imported/i)
+ await pick(async()=>'{invalid')
+ assert.equal(ui.input.value,'latest valid')
+ assert.match(ui.importStatus.textContent,/invalid workflow/i)
+ await pick(async()=>JSON.stringify(null))
+ assert.equal(ui.input.value,'latest valid')
+ assert.match(ui.importStatus.textContent,/invalid workflow/i)
+
+ accept=false
+ await pick(async()=>JSON.stringify(workflow('rejected import')))
+ assert.equal(ui.input.value,'latest valid')
+ assert.match(ui.importStatus.textContent,/cancelled/i)
+ accept=true
+
+ // Imports retain supported fields only, not unrelated metadata that
+ // would otherwise be re-exported with the saved workflow.
+ await pick(async()=>JSON.stringify({input:'clean draft',extra:'ignored',
+  steps:[{type:'clean',param:'',model:'',metadata:'ignored'}]}))
+ assert.deepEqual(app.workflow(),workflow('clean draft'))
+ assert.equal(alerts,0)
+ console.log('Workflow import lifecycle regression checks passed')
+}
+checkImportLifecycle().catch(error=>{console.error(error);process.exitCode=1})
